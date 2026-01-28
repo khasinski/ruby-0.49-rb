@@ -1,0 +1,86 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require_relative '../lib/ruby049'
+
+def print_usage
+  puts "Ruby 0.49 Interpreter (implemented in Ruby #{RUBY_VERSION})"
+  puts "Usage: ruby049 [options] [file] [arguments]"
+  puts
+  puts "Options:"
+  puts "  -e 'code'    Execute code from command line"
+  puts "  -v           Print version"
+  puts "  -h           Show this help"
+  puts
+  puts "If no file is given, reads from standard input."
+end
+
+def print_version
+  puts "ruby 0.49 (#{Ruby049::RUBY_049_DATE}) [#{RUBY_PLATFORM}]"
+  puts "Implemented in Ruby #{RUBY_VERSION} by ruby-in-ruby #{Ruby049::VERSION}"
+end
+
+# Parse arguments
+eval_code = nil
+filename = nil
+script_args = []
+
+i = 0
+while i < ARGV.length
+  arg = ARGV[i]
+  case arg
+  when '-e'
+    i += 1
+    eval_code = ARGV[i]
+  when '-v', '--version'
+    print_version
+    exit 0
+  when '-h', '--help'
+    print_usage
+    exit 0
+  when /^-/
+    STDERR.puts "Unknown option: #{arg}"
+    print_usage
+    exit 1
+  else
+    filename = arg
+    script_args = ARGV[(i + 1)..]
+    break
+  end
+  i += 1
+end
+
+# Set up ARGV
+interpreter = Ruby049::Interpreter.new
+argv = interpreter.runtime.globals["$*"]
+script_args.each do |arg|
+  argv.elements << Ruby049::Runtime::RubyString.new(arg)
+end
+
+begin
+  if eval_code
+    # Execute code from -e
+    result = interpreter.run(eval_code, filename: "(eval)")
+  elsif filename
+    # Execute file
+    unless File.exist?(filename)
+      STDERR.puts "ruby049: No such file -- #{filename}"
+      exit 1
+    end
+    source = File.read(filename)
+    result = interpreter.run(source, filename: filename)
+  else
+    # Read from stdin
+    source = STDIN.read
+    result = interpreter.run(source, filename: "(stdin)")
+  end
+rescue Ruby049::SyntaxError => e
+  STDERR.puts e.message
+  exit 1
+rescue Ruby049::RuntimeError => e
+  STDERR.puts e.message
+  exit 1
+rescue Ruby049::Error => e
+  STDERR.puts e.message
+  exit 1
+end
